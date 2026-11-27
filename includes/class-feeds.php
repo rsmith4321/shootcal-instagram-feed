@@ -14,6 +14,7 @@ defined( 'ABSPATH' ) || exit;
 class Feeds {
 
 	private const MAX_FEEDS = 50;
+	private const LAST_ID = '_last_id';
 
 	/**
 	 * @return array<int, array<string, mixed>> Feed presets keyed by id.
@@ -63,7 +64,8 @@ class Feeds {
 			);
 		}
 
-		$feeds = self::all();
+		$feeds   = self::all();
+		$last_id = self::last_id( $feeds );
 		if ( 0 === $id ) {
 			if ( count( $feeds ) >= self::MAX_FEEDS ) {
 				return new \WP_Error(
@@ -71,7 +73,10 @@ class Feeds {
 					__( 'Delete an unused feed before creating another.', 'shootcal-social-feed' )
 				);
 			}
-			$id = empty( $feeds ) ? 1 : max( array_keys( $feeds ) ) + 1;
+			if ( PHP_INT_MAX === $last_id ) {
+				return new \WP_Error( 'shootcal_instagram_feed_store_failed', __( 'WordPress could not allocate a feed ID.', 'shootcal-social-feed' ) );
+			}
+			$id = $last_id + 1;
 		} elseif ( ! isset( $feeds[ $id ] ) ) {
 			return new \WP_Error(
 				'shootcal_instagram_feed_missing',
@@ -80,10 +85,11 @@ class Feeds {
 		}
 
 		$feeds[ $id ] = $normalized;
+		$feeds[ self::LAST_ID ] = max( $last_id, $id );
 		update_option( FEEDS_KEY, $feeds, false );
 
 		$stored = get_option( FEEDS_KEY, array() );
-		if ( ! is_array( $stored ) || ! isset( $stored[ $id ] ) || $stored[ $id ] !== $normalized ) {
+		if ( ! is_array( $stored ) || ! isset( $stored[ $id ] ) || $stored[ $id ] !== $normalized || ( $stored[ self::LAST_ID ] ?? null ) !== $feeds[ self::LAST_ID ] ) {
 			return new \WP_Error(
 				'shootcal_instagram_feed_store_failed',
 				__( 'WordPress could not save the feed.', 'shootcal-social-feed' )
@@ -96,9 +102,17 @@ class Feeds {
 	public static function delete( int $id ): void {
 		$feeds = self::all();
 		if ( isset( $feeds[ $id ] ) ) {
+			$feeds[ self::LAST_ID ] = self::last_id( $feeds );
 			unset( $feeds[ $id ] );
 			update_option( FEEDS_KEY, $feeds, false );
 		}
+	}
+
+	/** Keep the counter in the same option as the presets, including after the last deletion. */
+	private static function last_id( array $feeds ): int {
+		$stored = get_option( FEEDS_KEY, array() );
+		$last   = is_array( $stored ) ? ( $stored[ self::LAST_ID ] ?? 0 ) : 0;
+		return max( is_int( $last ) ? $last : 0, empty( $feeds ) ? 0 : max( array_keys( $feeds ) ) );
 	}
 
 	/**

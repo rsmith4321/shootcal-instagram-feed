@@ -410,6 +410,10 @@ try {
     // the initial count. The same setting survives presets and the REST loader.
     $more_id = Feeds::save( 0, array( 'name' => 'Progressive fixture', 'hashtag' => '', 'exclude' => '', 'limit' => 1, 'columns' => 1, 'more' => true, 'dynamic' => true ) );
     if ( is_wp_error( $more_id ) || true !== Feeds::get( $more_id )['more'] ) throw new RuntimeException( 'View more was not saved.' );
+	if ( $more_id <= $excluded_id || null !== Feeds::get( $excluded_id )
+		|| '' !== ( new Shortcode() )->render( array( 'feed' => (string) $excluded_id, 'dynamic' => 'false' ) ) ) {
+		throw new RuntimeException( 'A new preset replaced a deleted shortcode reference.' );
+	}
     $more_html = ( new Shortcode() )->render( array( 'feed' => $more_id, 'dynamic' => 'false' ) );
     $initial_html = preg_replace( '~<template[^>]*>.*?</template>~s', '', $more_html );
     if ( 1 !== substr_count( $initial_html, '<img ' ) || 2 !== substr_count( $more_html, '<template data-scif-deferred>' )
@@ -423,6 +427,12 @@ try {
     $static_html = ( new Shortcode() )->render( array( 'feed' => $more_id, 'dynamic' => 'false', 'more' => 'false' ) );
     if ( str_contains( $static_html, '<template' ) || str_contains( $static_html, 'View more' ) || 1 !== substr_count( $static_html, '<img ' ) ) throw new RuntimeException( 'Static override changed legacy rendering.' );
     Feeds::delete( (int) $more_id );
+	Feeds::delete( $preset_id );
+	$new_only = Feeds::save( 0, array( 'name' => 'First preset after deleting all others' ) );
+	if ( is_wp_error( $new_only ) || $new_only <= $more_id || array_keys( Feeds::all() ) !== array( $new_only ) ) {
+		throw new RuntimeException( 'Deleting all presets reset the preset identity sequence or exposed its metadata.' );
+	}
+	Feeds::delete( $new_only );
 
 	foreach ( array( 'bad-paging', 'list-paging', 'bad-next', 'bad-cursors', 'bad-after', 'missing-after' ) as $mode ) {
 		update_option( STATUS_KEY, array( 'last_success' => 123, 'item_count' => count( $good_cache['items'] ) ) );
