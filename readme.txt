@@ -2,7 +2,7 @@
 Contributors: rsmith4321
 Tags: instagram, feed, gallery, social media, hashtag
 Requires at least: 6.4
-Tested up to: 7.1
+Tested up to: 7.2
 Requires PHP: 8.0
 Stable tag: 0.6.9
 License: GPLv2 or later
