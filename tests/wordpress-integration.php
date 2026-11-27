@@ -85,6 +85,19 @@ $http_mock = static function ( $preempt, array $args, string $url ) use ( &$mode
 		return new WP_Error( 'mock_outage', 'Simulated Meta outage.' );
 	}
 
+	$pagination_fixtures = array(
+		'bad-paging'  => array( 'paging' => false ),
+		'list-paging' => array( 'paging' => array( 'broken' ) ),
+		'bad-next'    => array( 'paging' => array( 'next' => true ) ),
+		'bad-cursors' => array( 'paging' => array( 'cursors' => 42 ) ),
+		'bad-after'   => array( 'paging' => array( 'cursors' => array( 'after' => false ) ) ),
+		'missing-after' => array( 'paging' => array( 'next' => 'synthetic-continuation' ) ),
+		'empty-feed'  => array( 'paging' => array( 'next' => null, 'cursors' => array( 'after' => null ) ) ),
+	);
+	if ( isset( $pagination_fixtures[ $mode ] ) ) {
+		return $response( array( 'data' => array() ) + $pagination_fixtures[ $mode ] );
+	}
+
 	if ( 'unusable' === $mode ) {
 		return $response(
 			array(
@@ -106,6 +119,12 @@ $http_mock = static function ( $preempt, array $args, string $url ) use ( &$mode
 	$query = array();
 	parse_str( (string) wp_parse_url( $url, PHP_URL_QUERY ), $query );
 	if ( empty( $query['after'] ) ) {
+		if ( 'empty-intermediate' === $mode ) {
+			return $response( array( 'data' => array(), 'paging' => array(
+				'next' => 'synthetic-continuation',
+				'cursors' => array( 'after' => 'cursor-two' ),
+			) ) );
+		}
 		return $response(
 			array(
 				'data'   => array(
@@ -394,6 +413,26 @@ try {
     $static_html = ( new Shortcode() )->render( array( 'feed' => $more_id, 'dynamic' => 'false', 'more' => 'false' ) );
     if ( str_contains( $static_html, '<template' ) || str_contains( $static_html, 'View more' ) || 1 !== substr_count( $static_html, '<img ' ) ) throw new RuntimeException( 'Static override changed legacy rendering.' );
     Feeds::delete( (int) $more_id );
+
+	foreach ( array( 'bad-paging', 'list-paging', 'bad-next', 'bad-cursors', 'bad-after', 'missing-after' ) as $mode ) {
+		update_option( STATUS_KEY, array( 'last_success' => 123, 'item_count' => count( $good_cache['items'] ) ) );
+		$result = $store->refresh();
+		if ( ! is_wp_error( $result ) || 'shootcal_instagram_invalid_pagination' !== $result->get_error_code()
+			|| $good_cache !== Feed_Store::cache() || 123 !== ( get_option( STATUS_KEY )['last_success'] ?? null ) ) {
+			throw new RuntimeException( 'Malformed Instagram pagination did not preserve the last successful feed: ' . $mode );
+		}
+	}
+
+	$mode = 'empty-feed';
+	if ( array() !== ( new Api_Client() )->media( $account_id, $expected_token, 50 ) ) {
+		throw new RuntimeException( 'An authoritative empty feed must still be accepted.' );
+	}
+
+	$mode = 'empty-intermediate';
+	$continued = ( new Api_Client() )->media( $account_id, $expected_token, 50 );
+	if ( ! is_array( $continued ) || array( 'carousel-three' ) !== array_column( $continued, 'id' ) ) {
+		throw new RuntimeException( 'A valid empty intermediate page did not continue using its local cursor.' );
+	}
 
 	$mode       = 'outage';
 	$result     = $store->refresh();

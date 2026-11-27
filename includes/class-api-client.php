@@ -67,9 +67,30 @@ class Api_Client {
 				}
 			}
 
-			$next_after = $response['paging']['cursors']['after'] ?? '';
-			$next_after = is_string( $next_after ) ? $next_after : '';
-			if ( '' === $next_after || isset( $seen[ $next_after ] ) || empty( $data ) ) {
+			if ( count( $items ) >= $scan_limit ) {
+				break;
+			}
+
+			$paging = $response['paging'] ?? array();
+			if ( ! self::is_paging_object( $paging ) ) {
+				return self::invalid_pagination();
+			}
+			$cursors = $paging['cursors'] ?? array();
+			if ( ! self::is_paging_object( $cursors ) ) {
+				return self::invalid_pagination();
+			}
+			$next       = $paging['next'] ?? '';
+			$next_after = $cursors['after'] ?? '';
+			if ( ! is_string( $next ) || ! is_string( $next_after ) ) {
+				return self::invalid_pagination();
+			}
+			$can_continue = '' !== $next_after && ! isset( $seen[ $next_after ] );
+			if ( '' !== $next && ( ! $can_continue || $page + 1 >= self::MAX_PAGES ) ) {
+				return self::invalid_pagination();
+			}
+			// Only the local cursor is sent, never the provider-supplied URL.
+			// Legacy cursor-only responses can follow a populated page.
+			if ( ! $can_continue || ( '' === $next && empty( $data ) ) ) {
 				break;
 			}
 
@@ -78,6 +99,18 @@ class Api_Client {
 		}
 
 		return array_slice( $items, 0, $scan_limit );
+	}
+
+	/** JSON is decoded associatively. Both {} and [] decode to an empty array. */
+	private static function is_paging_object( mixed $value ): bool {
+		return is_array( $value ) && ( array() === $value || array_values( $value ) !== $value );
+	}
+
+	private static function invalid_pagination(): \WP_Error {
+		return new \WP_Error(
+			'shootcal_instagram_invalid_pagination',
+			__( 'Instagram returned incomplete pagination. The previous cache was preserved.', 'shootcal-social-feed' )
+		);
 	}
 
 	private function versioned_url( string $path ): string {
