@@ -85,6 +85,16 @@ $http_mock = static function ( $preempt, array $args, string $url ) use ( &$mode
 		return new WP_Error( 'mock_outage', 'Simulated Meta outage.' );
 	}
 
+	$media_shapes = array(
+		'missing-data' => array( 'paging' => array() ),
+		'null-data' => array( 'data' => null ),
+		'scalar-data' => array( 'data' => false ),
+		'object-data' => array( 'data' => array( 'unexpected' => 'row' ) ),
+		'non-object-media' => array( 'data' => array( false ) ),
+	);
+	if ( isset( $media_shapes[ $mode ] ) ) {
+		return $response( $media_shapes[ $mode ] );
+	}
 	$pagination_fixtures = array(
 		'bad-paging'  => array( 'paging' => false ),
 		'list-paging' => array( 'paging' => array( 'broken' ) ),
@@ -420,6 +430,14 @@ try {
 		if ( ! is_wp_error( $result ) || 'shootcal_instagram_invalid_pagination' !== $result->get_error_code()
 			|| $good_cache !== Feed_Store::cache() || 123 !== ( get_option( STATUS_KEY )['last_success'] ?? null ) ) {
 			throw new RuntimeException( 'Malformed Instagram pagination did not preserve the last successful feed: ' . $mode );
+		}
+	}
+
+	foreach ( array( 'missing-data', 'null-data', 'scalar-data', 'object-data', 'non-object-media' ) as $mode ) {
+		update_option( STATUS_KEY, array( 'last_success' => 123, 'item_count' => count( $good_cache['items'] ) ) );
+		$result = $store->refresh();
+		if ( ! is_wp_error( $result ) || $good_cache !== Feed_Store::cache() || 123 !== ( get_option( STATUS_KEY )['last_success'] ?? null ) ) {
+			throw new RuntimeException( 'Malformed Instagram media did not preserve the last successful feed: ' . $mode );
 		}
 	}
 

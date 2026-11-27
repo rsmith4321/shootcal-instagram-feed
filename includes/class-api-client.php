@@ -41,6 +41,7 @@ class Api_Client {
 		$items      = array();
 		$after      = '';
 		$seen       = array();
+		$has_rows   = false;
 
 		for ( $page = 0; $page < self::MAX_PAGES && count( $items ) < $scan_limit; $page++ ) {
 			$query = array(
@@ -57,7 +58,11 @@ class Api_Client {
 				return $response;
 			}
 
-			$data = isset( $response['data'] ) && is_array( $response['data'] ) ? $response['data'] : array();
+			$data = $response['data'] ?? null;
+			if ( ! is_array( $data ) || array_values( $data ) !== $data ) {
+				return self::invalid_media();
+			}
+			$has_rows = $has_rows || ! empty( $data );
 			foreach ( $data as $item ) {
 				if ( is_array( $item ) ) {
 					$items[] = $item;
@@ -98,7 +103,14 @@ class Api_Client {
 			$after               = $next_after;
 		}
 
-		return array_slice( $items, 0, $scan_limit );
+		return $has_rows && empty( $items ) ? self::invalid_media() : array_slice( $items, 0, $scan_limit );
+	}
+
+	private static function invalid_media(): \WP_Error {
+		return new \WP_Error(
+			'shootcal_instagram_invalid_media',
+			__( 'Instagram returned an unreadable media list. The previous cache was preserved.', 'shootcal-social-feed' )
+		);
 	}
 
 	/** JSON is decoded associatively. Both {} and [] decode to an empty array. */
