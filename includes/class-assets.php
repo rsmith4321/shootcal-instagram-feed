@@ -50,7 +50,7 @@ class Assets {
 		}
 
 		$post = get_queried_object();
-		if ( ! $post instanceof \WP_Post || ! has_shortcode( (string) $post->post_content, Shortcode::TAG ) ) {
+		if ( ! $post instanceof \WP_Post || ( ! has_shortcode( (string) $post->post_content, Shortcode::TAG ) && ! has_block( 'shootcal/social-feed', $post ) ) ) {
 			return;
 		}
 
