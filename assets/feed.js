@@ -90,9 +90,16 @@
 	var imageSizeObserver = typeof ResizeObserver === 'function' ? new ResizeObserver( function ( entries ) {
 		entries.forEach( function ( entry ) { sizeResponsiveImage( entry.target ); } );
 	} ) : null;
-	window.addEventListener( 'resize', function () {
-		document.querySelectorAll( '.shootcal-instagram-feed__image[srcset]' ).forEach( sizeResponsiveImage );
-	} );
+	if ( ! imageSizeObserver ) {
+		var resizeFrame = 0;
+		window.addEventListener( 'resize', function () {
+			if ( resizeFrame ) return;
+			resizeFrame = window.requestAnimationFrame( function () {
+				resizeFrame = 0;
+				document.querySelectorAll( '.shootcal-instagram-feed__image[srcset]' ).forEach( sizeResponsiveImage );
+			} );
+		} );
+	}
 
 	function loadImagesNow( loader ) {
 		loader.querySelectorAll( 'img[loading="lazy"]' ).forEach( function ( image ) {
@@ -136,6 +143,7 @@
                 var first;
                 pending().slice( 0, count ).forEach( function ( template ) {
                     var item = template.content.querySelector( 'a' );
+                    if ( ! item ) { template.remove(); return; }
                     item.classList.remove( 'shootcal-instagram-feed__item--mobile-hidden' );
                     if ( ! first ) first = item;
                     template.replaceWith( template.content );
@@ -151,7 +159,7 @@
                 var columns = tracks && tracks !== 'none' && tracks.indexOf( 'repeat(' ) === -1 ? tracks.trim().split( /\s+/ ).length : 1;
                 var first = reveal( columns );
                 shell.dataset.scifVisible = String( shown() );
-                if ( status ) status.textContent = status.dataset.message.replace( '%1$d', shown() ).replace( '%2$d', total );
+                if ( status && status.dataset.message ) status.textContent = status.dataset.message.replace( '%1$d', shown() ).replace( '%2$d', total );
                 if ( first ) first.focus( { preventScroll: true } );
             } );
         } );

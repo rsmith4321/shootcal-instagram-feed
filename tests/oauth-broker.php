@@ -41,7 +41,7 @@ function wp_json_encode( mixed $value ): string|false {
 
 $broker_response = array();
 $broker_request  = array();
-function wp_remote_post( string $url, array $args ): array {
+function wp_safe_remote_post( string $url, array $args ): array {
 	global $broker_request, $broker_response;
 	$broker_request = array( 'url' => $url, 'args' => $args );
 

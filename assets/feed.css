@@ -246,4 +246,9 @@
 	.shootcal-instagram-feed-shell .shootcal-instagram-feed__follow-link {
 		transition: none;
 	}
+
+	.shootcal-instagram-feed-shell .shootcal-instagram-feed__more-button:active,
+	.shootcal-instagram-feed-shell .shootcal-instagram-feed__follow-link:active {
+		transform: none;
+	}
 }

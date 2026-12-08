@@ -146,18 +146,25 @@ class Settings {
 			'scan_limit'           => max( 10, min( 100, isset( $input['scan_limit'] ) ? (int) $input['scan_limit'] : 60 ) ),
 		);
 
-		$new_token = isset( $input['new_access_token'] ) ? preg_replace( '/\s+/', '', trim( (string) $input['new_access_token'] ) ) : '';
+		$new_token = isset( $input['new_access_token'] ) && is_string( $input['new_access_token'] ) ? preg_replace( '/\s+/', '', trim( $input['new_access_token'] ) ) : '';
 		$new_token = is_string( $new_token ) ? $new_token : '';
 		if ( '' !== $new_token ) {
-			$encrypted = Token_Cipher::encrypt( $new_token );
-			if ( is_wp_error( $encrypted ) ) {
-				add_settings_error( OPTION_KEY, 'token-error', $encrypted->get_error_message(), 'error' );
-			} elseif ( strlen( $new_token ) > 4096 ) {
+			if ( strlen( $new_token ) > 4096 ) {
 				add_settings_error( OPTION_KEY, 'token-error', __( 'The access token was too long.', 'shootcal-social-feed' ), 'error' );
+			} elseif ( preg_match( '/[\x00-\x20\x7F]/', $new_token ) ) {
+				add_settings_error( OPTION_KEY, 'token-error', __( 'The access token contained invalid characters.', 'shootcal-social-feed' ), 'error' );
 			} else {
-				$output['access_token']     = $encrypted;
-				$output['token_updated_at'] = time();
-				add_settings_error( OPTION_KEY, 'token-saved', __( 'Access token saved securely. Use Refresh feed now to test it.', 'shootcal-social-feed' ), 'success' );
+				$encrypted = Token_Cipher::encrypt( $new_token );
+				if ( is_wp_error( $encrypted ) ) {
+					add_settings_error( OPTION_KEY, 'token-error', $encrypted->get_error_message(), 'error' );
+				} else {
+					$output['access_token']     = $encrypted;
+					$output['token_updated_at'] = time();
+					add_settings_error( OPTION_KEY, 'token-saved', __( 'Access token saved securely. Use Refresh feed now to test it.', 'shootcal-social-feed' ), 'success' );
+				}
+			}
+			if ( function_exists( 'sodium_memzero' ) ) {
+				sodium_memzero( $new_token );
 			}
 		}
 
@@ -562,7 +569,7 @@ class Settings {
 			<h2><?php esc_html_e( 'Refresh and test', 'shootcal-social-feed' ); ?></h2>
 			<p><code>[shootcal_instagram_feed feed="1"]</code></p>
 			<p><code>[shootcal_instagram_feed hashtag="wedding, beachwedding" exclude="familyportraits" limit="9" columns="3"]</code></p>
-			<p style="max-width:55em;" class="description"><?php esc_html_e( 'Using a performance plugin? Perfmatters and WP Rocket are handled automatically (clear their CSS cache once after updating). For other optimizers, exclude the stylesheet path /shootcal-instagram-feed/ from unused-CSS removal and leave images with the skip-lazy class alone.', 'shootcal-social-feed' ); ?></p>
+			<p style="max-width:55em;" class="description"><?php esc_html_e( 'Using a performance plugin? Perfmatters and WP Rocket are handled automatically (clear their CSS cache once after updating). For other optimizers, exclude the stylesheet path /shootcal-social-feed/ from unused-CSS removal and leave images with the skip-lazy class alone.', 'shootcal-social-feed' ); ?></p>
 			<form method="post" action="<?php echo esc_url( admin_url( 'admin-post.php' ) ); ?>" style="display:inline-block;margin-right:8px;">
 				<input type="hidden" name="action" value="shootcal_instagram_refresh" />
 				<?php wp_nonce_field( 'shootcal_instagram_refresh' ); ?>

@@ -214,7 +214,11 @@ class Feed_Store {
 		}
 
 		if ( $existing > 0 ) {
-			delete_option( LOCK_KEY );
+			global $wpdb;
+			// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching -- Atomic compare-and-delete prevents evicting a peer worker's fresh lock.
+			$wpdb->query( $wpdb->prepare( "DELETE FROM {$wpdb->options} WHERE option_name = %s AND option_value = %s", LOCK_KEY, (string) $existing ) );
+			wp_cache_delete( LOCK_KEY, 'options' );
+			wp_cache_delete( 'notoptions', 'options' );
 		}
 
 		return add_option( LOCK_KEY, time(), '', false );

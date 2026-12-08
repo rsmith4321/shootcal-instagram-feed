@@ -21,7 +21,7 @@ class Scheduler {
 	public function register(): void {
 		add_filter( 'cron_schedules', array( self::class, 'add_schedule' ) );
 		add_action( CRON_HOOK, array( $this, 'run' ) );
-		add_action( 'init', array( self::class, 'schedule' ) );
+		add_action( 'init', array( self::class, 'maybe_schedule' ) );
 	}
 
 	/**
@@ -31,10 +31,17 @@ class Scheduler {
 	public static function add_schedule( array $schedules ): array {
 		$schedules[ self::SCHEDULE ] = array(
 			'interval' => 6 * HOUR_IN_SECONDS,
-			'display'  => __( 'Every six hours', 'shootcal-social-feed' ),
+			'display'  => did_action( 'init' ) ? __( 'Every six hours', 'shootcal-social-feed' ) : 'Every six hours',
 		);
 
 		return $schedules;
+	}
+
+	public static function maybe_schedule(): void {
+		if ( ! is_admin() && ! wp_doing_cron() ) {
+			return;
+		}
+		self::schedule();
 	}
 
 	public static function schedule(): void {

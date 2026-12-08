@@ -20,11 +20,18 @@ class Image_Cache {
 	private static ?array $manifest = null;
 
 	public function register(): void {
-		add_action( 'init', array( self::class, 'schedule' ) );
+		add_action( 'init', array( self::class, 'maybe_schedule' ) );
 		add_action( 'update_option_' . CACHE_KEY, array( self::class, 'schedule' ) );
 		add_action( 'delete_option_' . CACHE_KEY, array( self::class, 'schedule' ) );
 		add_action( 'update_option_' . OPTION_KEY, array( self::class, 'schedule' ) );
 		add_action( self::HOOK, array( $this, 'run' ) );
+	}
+
+	public static function maybe_schedule(): void {
+		if ( ! is_admin() && ! wp_doing_cron() ) {
+			return;
+		}
+		self::schedule();
 	}
 
 	/** Scheduling is cheap; no visitor request downloads or resizes an image. */
@@ -91,7 +98,7 @@ class Image_Cache {
 			}
 			return;
 		}
-		if ( $lock ) { delete_option( self::LOCK ); }
+		if ( $lock ) { self::evict_stale_lock( $lock ); }
 		if ( ! add_option( self::LOCK, time(), '', false ) ) {
 			if ( null !== self::purge_intent( true ) ) { self::retry_purge( MINUTE_IN_SECONDS ); }
 			return;
@@ -151,10 +158,18 @@ class Image_Cache {
 		self::forget_manifest();
 		$lock = (int) get_option( self::LOCK, 0 );
 		if ( $lock && time() - $lock < 5 * MINUTE_IN_SECONDS ) { self::retry_purge( MINUTE_IN_SECONDS ); return false; }
-		if ( $lock ) { delete_option( self::LOCK ); }
+		if ( $lock ) { self::evict_stale_lock( $lock ); }
 		if ( ! add_option( self::LOCK, time(), '', false ) ) { self::retry_purge( MINUTE_IN_SECONDS ); return false; }
 		try { return self::sweep( $intent ); }
 		finally { delete_option( self::LOCK ); }
+	}
+
+	private static function evict_stale_lock( int $expected ): void {
+		global $wpdb;
+		// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching -- Atomic compare-and-delete prevents evicting a peer worker's fresh lock.
+		$wpdb->query( $wpdb->prepare( "DELETE FROM {$wpdb->options} WHERE option_name = %s AND option_value = %s", self::LOCK, (string) $expected ) );
+		wp_cache_delete( self::LOCK, 'options' );
+		wp_cache_delete( 'notoptions', 'options' );
 	}
 
 	/** Fresh mutation reads bypass request/object-cache snapshots; rendering may use WordPress's ordinary option cache. */
@@ -177,7 +192,7 @@ class Image_Cache {
 	private static function request_purge(): string {
 		global $wpdb;
 		$intent = bin2hex( random_bytes( 16 ) );
-		$saved = $wpdb->query( $wpdb->prepare( "INSERT INTO {$wpdb->options} (option_name,option_value,autoload) VALUES (%s,%s,'no') ON DUPLICATE KEY UPDATE option_value=VALUES(option_value),autoload='no'", self::PURGE_OPTION, $intent ) );
+		$saved = $wpdb->query( $wpdb->prepare( "INSERT INTO {$wpdb->options} (option_name,option_value,autoload) VALUES (%s,%s,'off') ON DUPLICATE KEY UPDATE option_value=VALUES(option_value),autoload='off'", self::PURGE_OPTION, $intent ) );
 		if ( false === $saved ) { throw new \RuntimeException( 'Image cleanup could not be recorded.' ); }
 		self::purge_cache_changed();
 		return $intent;
@@ -258,7 +273,9 @@ class Image_Cache {
 		if ( false === $handle ) { return false; }
 		try {
 			$header = fread( $handle, 12 );
+			if ( ! is_string( $header ) || strlen( $header ) < 3 ) { return false; }
 			if ( 'image/jpeg' === $mime ) { return str_starts_with( $header, "\xff\xd8\xff" ); }
+			if ( strlen( $header ) < 12 ) { return false; }
 			$png = 'image/png' === $mime && str_starts_with( $header, "\x89PNG\r\n\x1a\n" );
 			$webp = 'image/webp' === $mime && 'RIFF' === substr( $header, 0, 4 ) && 'WEBP' === substr( $header, 8, 4 );
 			if ( ! $png && ! $webp ) { return false; }
@@ -268,7 +285,7 @@ class Image_Cache {
 			for ( $chunks = 0; $chunks < 4096 && $offset + 8 <= $length; ++$chunks ) {
 				if ( 0 !== fseek( $handle, $offset ) ) { return false; }
 				$chunk = fread( $handle, 8 );
-				if ( 8 !== strlen( $chunk ) ) { return false; }
+				if ( ! is_string( $chunk ) || 8 !== strlen( $chunk ) ) { return false; }
 				$bytes = unpack( $png ? 'N' : 'V', substr( $chunk, $png ? 0 : 4, 4 ) )[1];
 				$type = substr( $chunk, $png ? 4 : 0, 4 );
 				$end = $offset + 8 + $bytes + ( $png ? 4 : $bytes % 2 );
@@ -283,7 +300,7 @@ class Image_Cache {
 					if ( 'VP8X' === $type ) {
 						if ( 12 !== $offset || 10 !== $bytes ) { return false; }
 						$flags = fread( $handle, 1 );
-						if ( 1 !== strlen( $flags ) || ( ord( $flags ) & 2 ) ) { return false; }
+						if ( ! is_string( $flags ) || 1 !== strlen( $flags ) || ( ord( $flags ) & 2 ) ) { return false; }
 					}
 					if ( in_array( $type, array( 'VP8 ', 'VP8L' ), true ) && ++$images > 1 ) { return false; }
 				}
@@ -298,7 +315,7 @@ class Image_Cache {
 		$uploads = wp_upload_dir();
 		$directory = $uploads['basedir'] . '/shootcal-social-feed';
 		if ( ! empty( $uploads['error'] ) || ! wp_mkdir_p( $directory ) ) { return array(); }
-		$temp = wp_tempnam( 'shootcal-feed-image' );
+		$temp = wp_tempnam( 'shootcal-feed-image', $directory . '/' );
 		if ( ! $temp ) { return array(); }
 		$created = array();
 		try {
@@ -308,7 +325,9 @@ class Image_Cache {
 				if ( is_wp_error( $response ) ) { return array(); }
 				$status = wp_remote_retrieve_response_code( $response );
 				if ( in_array( $status, array( 301, 302, 303, 307, 308 ), true ) ) {
-					$url = (string) wp_remote_retrieve_header( $response, 'location' ); continue;
+					$location = wp_remote_retrieve_header( $response, 'location' );
+					if ( ! is_string( $location ) || '' === $location ) { return array(); }
+					$url = $location; continue;
 				}
 				if ( 200 !== $status || ! filesize( $temp ) || filesize( $temp ) >= self::LIMIT ) { return array(); }
 				// Native header inspection only: wp_getimagesize can invoke an editor
@@ -356,7 +375,11 @@ class Image_Cache {
 					$widths[ $saved['width'] ] = true;
 				}
 				foreach ( $variants as $index => $variant ) {
-					if ( ! rename( $staged[ $index ], $directory . '/' . $variant['file'] ) ) { return array(); }
+					$target = $directory . '/' . $variant['file'];
+					if ( ! @rename( $staged[ $index ], $target ) ) {
+						if ( ! copy( $staged[ $index ], $target ) ) { return array(); }
+						wp_delete_file( $staged[ $index ] );
+					}
 				}
 				return array_reverse( $variants );
 			}
@@ -375,9 +398,11 @@ class Image_Cache {
 		$retired = is_array( $manifest['retired'] ?? null ) ? $manifest['retired'] : array();
 		$pending = false; $keep = array(); $present = array(); $now = time();
 		foreach ( $items as $entry ) { foreach ( $entry['variants'] ?? array() as $v ) { $keep[ $v['file'] ] = true; } }
-		foreach ( glob( $uploads['basedir'] . '/shootcal-social-feed/*' ) ?: array() as $path ) {
+		$directory = $uploads['basedir'] . '/shootcal-social-feed';
+		if ( is_link( $directory ) ) { return false; }
+		foreach ( glob( $directory . '/*' ) ?: array() as $path ) {
 			$name = basename( $path );
-			if ( ! is_file( $path ) || ! preg_match( '/^[a-f0-9]{64}-(320|640|1280)\.(?:jpg|jpeg|webp|avif)$/D', $name ) ) { continue; }
+			if ( is_link( $path ) || ! is_file( $path ) || ! preg_match( '/^[a-f0-9]{64}-(320|640|1280)\.(?:jpg|jpeg|webp|avif)$/D', $name ) ) { continue; }
 			$present[ $name ] = true;
 			if ( isset( $keep[ $name ] ) ) { unset( $retired[ $name ] ); continue; }
 			// File age says nothing about when a cached page stopped referencing it.

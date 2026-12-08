@@ -355,7 +355,7 @@ class Smash_Import {
 		}
 		foreach ( array( 'smashballoon/instagram-feed', 'sbi/sbi-feed-block' ) as $name ) {
 			if ( ! \WP_Block_Type_Registry::get_instance()->is_registered( $name ) ) {
-				register_block_type( $name, array( 'api_version' => 2, 'attributes' => array( 'feedId' => array( 'type' => 'string' ), 'shortcodeSettings' => array( 'type' => 'string' ) ), 'render_callback' => array( $this, 'render_block' ) ) );
+				register_block_type( $name, array( 'api_version' => 3, 'attributes' => array( 'feedId' => array( 'type' => 'string' ), 'shortcodeSettings' => array( 'type' => 'string' ) ), 'render_callback' => array( $this, 'render_block' ) ) );
 			}
 		}
 	}
@@ -378,7 +378,7 @@ class Smash_Import {
 			return array( 'feed' => $attributes['feedId'] );
 		}
 		$text = self::scalar( $attributes['shortcodeSettings'] ?? '' );
-		$text = preg_replace( '/^\[instagram-feed\s*|\]$/', '', trim( $text ) );
+		$text = (string) preg_replace( '/^\[instagram-feed\s*|\]$/', '', trim( $text ) );
 		$atts = shortcode_parse_atts( $text );
 		return is_array( $atts ) ? $atts : array();
 	}

@@ -34,41 +34,53 @@ class Rest_Controller {
 				'permission_callback' => '__return_true',
 				'args'                => array(
 					'feed'         => array(
+						'type'              => 'integer',
 						'default'           => 0,
 						'sanitize_callback' => 'absint',
 					),
 					'hashtag'      => array(
+						'type'              => 'string',
 						'default'           => '',
 						'sanitize_callback' => 'sanitize_text_field',
 						'validate_callback' => static function ( $value ): bool {
-							return null !== Hashtag_Filter::normalize_list( (string) $value );
+							return is_string( $value ) && null !== Hashtag_Filter::normalize_list( $value );
 						},
 					),
 					'exclude'      => array(
+						'type'              => 'string',
 						'default'           => '',
 						'sanitize_callback' => 'sanitize_text_field',
 						'validate_callback' => static function ( $value ): bool {
-							return null !== Hashtag_Filter::normalize_list( (string) $value );
+							return is_string( $value ) && null !== Hashtag_Filter::normalize_list( $value );
 						},
 					),
 					'limit'        => array(
+						'type'              => 'integer',
 						'default'           => 9,
 						'sanitize_callback' => 'absint',
 					),
 					'columns'      => array(
+						'type'              => 'integer',
 						'default'           => 3,
 						'sanitize_callback' => 'absint',
 					),
 					'mobile_limit' => array(
+						'type'              => 'integer',
 						'default'           => 0,
 						'sanitize_callback' => 'absint',
 					),
-					'more'         => array( 'default' => 'false', 'sanitize_callback' => 'sanitize_text_field' ),
-                    'follow'       => array(
+					'more'         => array(
+						'type'              => 'string',
+						'default'           => 'false',
+						'sanitize_callback' => 'sanitize_text_field',
+					),
+					'follow'       => array(
+						'type'              => 'string',
 						'default'           => 'false',
 						'sanitize_callback' => 'sanitize_text_field',
 					),
 					'class'        => array(
+						'type'              => 'string',
 						'default'           => '',
 						'sanitize_callback' => 'sanitize_text_field',
 					),

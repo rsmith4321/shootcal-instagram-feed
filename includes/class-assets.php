@@ -50,7 +50,18 @@ class Assets {
 		}
 
 		$post = get_queried_object();
-		if ( ! $post instanceof \WP_Post || ! has_shortcode( (string) $post->post_content, Shortcode::TAG ) ) {
+		if ( ! $post instanceof \WP_Post ) {
+			return;
+		}
+
+		$content = (string) $post->post_content;
+		$present = has_shortcode( $content, Shortcode::TAG ) || has_block( 'shootcal/social-feed', $post );
+		if ( ! $present && ! empty( Smash_Import::state()['enabled'] ) && ! Smash_Import::active_plugins() ) {
+			$present = has_shortcode( $content, 'instagram-feed' )
+				|| has_block( 'smashballoon/instagram-feed', $post )
+				|| has_block( 'sbi/sbi-feed-block', $post );
+		}
+		if ( ! $present ) {
 			return;
 		}
 

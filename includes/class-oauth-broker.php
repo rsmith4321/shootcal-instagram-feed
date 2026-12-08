@@ -113,7 +113,7 @@ class OAuth_Broker {
 
 	/** @return array<string,mixed>|\WP_Error */
 	private function post( string $path, array $body ) {
-		$response = wp_remote_post(
+		$response = wp_safe_remote_post(
 			self::BASE_URL . $path,
 			array(
 				'timeout'             => 20,

@@ -4,7 +4,7 @@ Tags: instagram, feed, gallery, social media, hashtag
 Requires at least: 6.4
 Tested up to: 7.2
 Requires PHP: 8.0
-Stable tag: 0.6.10
+Stable tag: 0.6.11
 License: GPLv2 or later
 License URI: https://www.gnu.org/licenses/gpl-2.0.html
 
@@ -104,11 +104,11 @@ No. Filtering is performed locally against captions from the connected account's
 
 = What happens if Instagram is temporarily unavailable? =
 
-The last successful cached metadata stays visible. The actual images remain hosted by Meta, and Meta's signed media URLs may eventually expire during a long outage or after access is revoked. An administrator can see the error and retry from ShootCal Apps > Social Feed.
+The last successful cached feed and its locally saved thumbnails stay visible on your site. An administrator can see the error and retry from ShootCal Apps > Social Feed.
 
 = Does a page visitor ever trigger a live Instagram request? =
 
-No. Front-end rendering reads only the WordPress cache. Visitors' browsers still load feed images from Meta's CDN, as described under External services.
+No. Front-end rendering reads only the WordPress cache and serves resized thumbnails from your site's own uploads directory. Visitors' browsers do not contact Instagram to display the feed; clicking a post opens Instagram in a new tab.
 
 = How do I delete the Instagram connection data? =
 
@@ -120,7 +120,7 @@ The plugin contacts ShootCal only when an administrator starts or completes Conn
 
 After connection, this plugin connects to Meta's Graph API at `graph.facebook.com` during a scheduled or administrator-requested refresh. It sends the configured Instagram business account ID and Page access token to request the account username, captions, media type, media URLs, post links, timestamps, and carousel cover data. The token is decrypted only for these server-to-server requests and is never included in front-end HTML.
 
-Feed images are served from the remote Meta/Facebook CDN URLs returned by the API. A visitor's browser therefore connects directly to Meta to load each visible image, which can disclose ordinary request information such as the visitor's IP address and browser user agent to Meta. The plugin applies a no-referrer policy to image requests.
+Feed thumbnails are downloaded from Meta/Facebook CDN URLs in the background by your WordPress server and saved locally under `uploads/shootcal-social-feed/`. Visitors' browsers load feed images from your own site rather than directly from Meta. Clicking a post or the Follow button links to `instagram.com`.
 
 Service terms and privacy policies:
 
@@ -137,6 +137,12 @@ For help with connection or feed display, contact support@shootcal.com. Include 
 Feed thumbnails are downloaded from Instagram/Facebook image CDNs and resized in the background into the site uploads directory. Front-end requests only read completed thumbnails and never trigger image downloads or resizing. Posts appear after their local thumbnails are ready. Missing thumbnails wait for the next background refresh instead of loading an image from Instagram in the visitor's browser. Only still JPEG, PNG and WebP thumbnails within a 40-million-pixel decoded budget are processed. Animated PNG/WebP and all GIF files are skipped before image decoding. Each job handles at most four images, decodes each accepted image once, and retains at most 32 MiB of new derivatives. Disabling the plugin stops thumbnail jobs; original images and WordPress media attachments are not altered. Disposable local thumbnails can be removed from `uploads/shootcal-social-feed/` after uninstalling.
 
 == Changelog ==
+
+= 0.6.11 =
+* WordPress 7.2 compatibility: upgrades legacy Smash Balloon compatibility blocks to Block API v3, avoids early textdomain loading in `cron_schedules`, and adds strict REST parameter schemas.
+* Stages background thumbnail downloads in the uploads directory with a copy fallback so thumbnail caching works reliably on split-mount servers.
+* Eliminates unnecessary option and cron checks on front-end page loads, and avoids redundant resize work when `ResizeObserver` is available.
+* Enqueues feed styles in the document head for the `shootcal/social-feed` block and migrated Smash Balloon embeds, uses atomic lock eviction, switches external HTTP calls to `wp_safe_remote_*`, and adds Multisite-aware uninstall cleanup.
 
 = 0.6.10 =
 * Keeps the last successful Instagram feed when a refresh returns incomplete or malformed data.
