@@ -22,16 +22,26 @@ class Assets {
 		add_action( 'admin_enqueue_scripts', array( $this, 'register_style' ) );
 	}
 
+	public static function asset_path( string $relative ): string {
+		if ( ! ( defined( 'SCRIPT_DEBUG' ) && \SCRIPT_DEBUG ) ) {
+			$min = preg_replace( '/(?<!\.min)\.(css|js)$/', '.min.$1', $relative );
+			if ( is_string( $min ) && $min !== $relative && is_file( PLUGIN_DIR . $min ) ) {
+				return $min;
+			}
+		}
+		return $relative;
+	}
+
 	public function register_style(): void {
 		wp_register_style(
 			self::STYLE_HANDLE,
-			PLUGIN_URL . 'assets/feed.css',
+			PLUGIN_URL . self::asset_path( 'assets/feed.css' ),
 			array(),
 			VERSION
 		);
 		wp_register_script(
 			self::SCRIPT_HANDLE,
-			PLUGIN_URL . 'assets/feed.js',
+			PLUGIN_URL . self::asset_path( 'assets/feed.js' ),
 			array(),
 			VERSION,
 			array(
@@ -70,7 +80,7 @@ class Assets {
 
 	public static function enqueue(): void {
 		if ( ! wp_style_is( self::STYLE_HANDLE, 'registered' ) ) {
-			wp_register_style( self::STYLE_HANDLE, PLUGIN_URL . 'assets/feed.css', array(), VERSION );
+			wp_register_style( self::STYLE_HANDLE, PLUGIN_URL . self::asset_path( 'assets/feed.css' ), array(), VERSION );
 		}
 		wp_enqueue_style( self::STYLE_HANDLE );
 	}
@@ -79,7 +89,7 @@ class Assets {
 	 * Return the versioned public stylesheet URL for post-load rendering.
 	 */
 	public static function stylesheet_url(): string {
-		return (string) add_query_arg( 'ver', VERSION, PLUGIN_URL . 'assets/feed.css' );
+		return (string) add_query_arg( 'ver', VERSION, PLUGIN_URL . self::asset_path( 'assets/feed.css' ) );
 	}
 
 	public static function enqueue_dynamic(): void {
@@ -87,7 +97,7 @@ class Assets {
 		if ( ! wp_script_is( self::SCRIPT_HANDLE, 'registered' ) ) {
 			wp_register_script(
 				self::SCRIPT_HANDLE,
-				PLUGIN_URL . 'assets/feed.js',
+				PLUGIN_URL . self::asset_path( 'assets/feed.js' ),
 				array(),
 				VERSION,
 				array(
